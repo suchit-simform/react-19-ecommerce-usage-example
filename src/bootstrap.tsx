@@ -11,7 +11,7 @@ const Bootstrap = ({ children }: { children: React.ReactNode }) => {
       <StockProvider>
         <CartProvider>
           {children}
-          <Toaster richColors />
+          <Toaster richColors position="bottom-left" />
         </CartProvider>
       </StockProvider>
     </QueryClientProvider>
