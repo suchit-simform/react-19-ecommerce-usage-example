@@ -1,4 +1,4 @@
-import { useActionState, useState } from "react";
+import { useActionState, useOptimistic, useState } from "react";
 import { useGetCart, useUpdateCart } from "../../api/cart.api";
 import "./Cart.page.css";
 import { toast } from "sonner";
@@ -20,32 +20,36 @@ const CartPage = () => {
     isPending: isCartLoading,
     isFetching: isCartFetching,
   } = useGetCart();
+  const [optimisticData, setOptimisticData] = useOptimistic(data ?? 0);
   const { mutateAsync, isPending } = useUpdateCart();
 
-  const [message, action, isActionPending] = useActionState(async () => {
-    let message = "";
-    // if the function is consume inside action then startTransition behavior still applies
-    // I believe like if we use startTransition approach on each event handler function then INP lighthouse score might be increase
-    try {
-      const newQuantity = (data ?? 0) + 1;
-      await mutateAsync(newQuantity, {
-        onError: (error) => {
-          message = (error as Error).message || "Failed to add item to cart.";
-        },
-        onSuccess: () => {
-          message = "";
-          toast.success(`Added ${newQuantity} item(s) to cart.`);
-        },
-      });
-      return message;
-    } catch (error: unknown) {
-      if (error instanceof Error) {
-        message = error.message || "Failed to add item to cart.";
+  const [message, addToCartAction, isActionPending] = useActionState(
+    async () => {
+      let message = "";
+      // if the function is consume inside action then startTransition behavior still applies
+      // I believe like if we use startTransition approach on each event handler function then INP lighthouse score might be increase
+      try {
+        const newQuantity = (data ?? 0) + 1;
+        await mutateAsync(newQuantity, {
+          onError: (error) => {
+            message = (error as Error).message || "Failed to add item to cart.";
+          },
+          onSuccess: () => {
+            message = "";
+            toast.success(`Added ${newQuantity} item(s) to cart.`);
+          },
+        });
+        return message;
+      } catch (error: unknown) {
+        if (error instanceof Error) {
+          message = error.message || "Failed to add item to cart.";
+        }
+        console.error(error);
       }
-      console.error(error);
-    }
-    return message;
-  }, "");
+      return message;
+    },
+    ""
+  );
 
   const [openAccordion, setOpenAccordion] = useState<string | null>(null);
 
@@ -96,10 +100,14 @@ const CartPage = () => {
         <div className="cart-right">
           <div className="price-card">
             <h2 className="product-name">{product.name}</h2>
-            <form action={action}>
-              <button className="add-to-cart-btn" disabled={isActionPending}>
-                Add to Cart
-              </button>
+            <p>Quantity: {optimisticData}</p>
+            <form
+              action={() => {
+                setOptimisticData((data ?? 0) + 1);
+                addToCartAction();
+              }}
+            >
+              <button className="add-to-cart-btn">Add to Cart</button>
               {isActionPending && <p>Updating cart...</p>}
               {message && <p className="error">{message}</p>}
             </form>
