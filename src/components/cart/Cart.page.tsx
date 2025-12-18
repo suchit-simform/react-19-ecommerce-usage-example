@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { useGetCart, useUpdateCart } from "../../api/cart.api";
 import "./Cart.page.css";
@@ -20,7 +20,8 @@ const CartPage = () => {
     isPending: isCartLoading,
     isFetching: isCartFetching,
   } = useGetCart();
-  const { mutate, error, isPending } = useUpdateCart();
+  const { mutateAsync, error, isPending } = useUpdateCart();
+  const [isPendingTransition, startTransition] = useTransition();
 
   const [openAccordion, setOpenAccordion] = useState<string | null>(null);
 
@@ -29,12 +30,17 @@ const CartPage = () => {
   };
 
   const handleAddToCart = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const newQuantity = (data ?? 0) + 1;
-    mutate(newQuantity, {
-      onSuccess: () => {
+    startTransition(async () => {
+      // I believe like if we use startTransition approach on each event handler function then INP lighthouse score might be increase
+      try {
+        event.preventDefault();
+        const newQuantity = (data ?? 0) + 1;
+        await mutateAsync(newQuantity);
         toast.success(`Added ${newQuantity} item(s) to cart!`);
-      },
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      } catch (_error) {
+        console.error(error);
+      }
     });
   };
 
@@ -78,8 +84,6 @@ const CartPage = () => {
         <div className="cart-right">
           <div className="price-card">
             <h2 className="product-name">{product.name}</h2>
-            {isPending && <p>Updating cart...</p>}
-
             <form onSubmit={handleAddToCart}>
               <button
                 className="add-to-cart-btn"
@@ -94,6 +98,7 @@ const CartPage = () => {
                 </p>
               )}
             </form>
+            {(isPending || isPendingTransition) && <p>Updating cart...</p>}
           </div>
           {(isCartLoading || isCartFetching) && (
             <p>Fetching new cart data...</p>

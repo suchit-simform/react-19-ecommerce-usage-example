@@ -36,5 +36,6 @@ export const useUpdateCart = () => {
       // Invalidate and refetch
       await queryClient.invalidateQueries({ queryKey: ["cart"] });
     },
+    throwOnError: false,
   });
 };
