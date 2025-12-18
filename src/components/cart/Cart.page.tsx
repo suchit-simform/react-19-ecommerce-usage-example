@@ -1,8 +1,7 @@
-import { useState } from "react";
-import { toast } from "sonner";
+import { useActionState, useState } from "react";
 import { useGetCart, useUpdateCart } from "../../api/cart.api";
 import "./Cart.page.css";
-import { useFormStatus } from "react-dom";
+import { toast } from "sonner";
 
 // Sample product data
 const product = {
@@ -21,7 +20,32 @@ const CartPage = () => {
     isPending: isCartLoading,
     isFetching: isCartFetching,
   } = useGetCart();
-  const { mutateAsync, error, isPending } = useUpdateCart();
+  const { mutateAsync, isPending } = useUpdateCart();
+
+  const [message, action, isActionPending] = useActionState(async () => {
+    let message = "";
+    // if the function is consume inside action then startTransition behavior still applies
+    // I believe like if we use startTransition approach on each event handler function then INP lighthouse score might be increase
+    try {
+      const newQuantity = (data ?? 0) + 1;
+      await mutateAsync(newQuantity, {
+        onError: (error) => {
+          message = (error as Error).message || "Failed to add item to cart.";
+        },
+        onSuccess: () => {
+          message = "";
+          toast.success(`Added ${newQuantity} item(s) to cart.`);
+        },
+      });
+      return message;
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        message = error.message || "Failed to add item to cart.";
+      }
+      console.error(error);
+    }
+    return message;
+  }, "");
 
   const [openAccordion, setOpenAccordion] = useState<string | null>(null);
 
@@ -29,21 +53,11 @@ const CartPage = () => {
     setOpenAccordion(openAccordion === section ? null : section);
   };
 
-  const addToCartAction = async () => {
-    // if the function is consume inside action then startTransition behavior still applies
-    // I believe like if we use startTransition approach on each event handler function then INP lighthouse score might be increase
-    try {
-      const newQuantity = (data ?? 0) + 1;
-      await mutateAsync(newQuantity);
-      toast.success(`Added ${newQuantity} item(s) to cart!`);
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    } catch (_error) {
-      console.error(error);
-    }
-  };
-
   return (
     <div className="cart-page">
+      <div className="cart-container">
+        {isPending && <p className="col-span-2">Fetching cart data ...</p>}
+      </div>
       <div className="cart-container">
         {/* Left Side: Product Image and Description Accordion */}
         <div className="cart-left">
@@ -56,7 +70,6 @@ const CartPage = () => {
           </div>
 
           <div className="product-accordions">
-            {isPending && <p className="col-span-2">Fetching cart data ...</p>}
             {/* Description Accordion */}
             <div className="accordion-item">
               <button
@@ -83,24 +96,13 @@ const CartPage = () => {
         <div className="cart-right">
           <div className="price-card">
             <h2 className="product-name">{product.name}</h2>
-            <form action={addToCartAction}>
-              <button
-                className="add-to-cart-btn"
-                // disabled={isPending || isCartFetching}
-              >
+            <form action={action}>
+              <button className="add-to-cart-btn" disabled={isActionPending}>
                 Add to Cart
               </button>
-              <Pending>
-                <p>Updating cart...</p>
-              </Pending>
-              {error && (
-                <p className="error">
-                  {error.message ??
-                    "Something went wrong while adding into cart"}
-                </p>
-              )}
+              {isActionPending && <p>Updating cart...</p>}
+              {message && <p className="error">{message}</p>}
             </form>
-            {/* {(isPending || isPendingTransition) && <p>Updating cart...</p>} */}
           </div>
           {(isCartLoading || isCartFetching) && (
             <p>Fetching new cart data...</p>
@@ -110,10 +112,4 @@ const CartPage = () => {
     </div>
   );
 };
-
-const Pending = ({ children }: { children: React.ReactNode }) => {
-  const { pending } = useFormStatus();
-  return pending && children;
-};
-
 export default CartPage;
